@@ -160,20 +160,123 @@ YTDLP_HINTS = [
 ]
 
 
-def ytdlp_download(job_id, url, d, browser_cookies=False):
-    cmd = [
-        sys.executable, "-m", "yt_dlp",
-        "-4", "--no-playlist", "--newline", "--no-color",
-        "--remote-components", "ejs:github",
-        "-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
-        "--merge-output-format", "mp4",
-        "--write-info-json",
-        "--socket-timeout", "20", "--retries", "5",
-        "-o", str(d / "input.%(ext)s"),
-    ]
+YTDLP_SELECTOR = "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b"
+
+
+def _ytdlp_cmd(browser_cookies=False):
+    cmd = [sys.executable, "-m", "yt_dlp", "-4", "--no-playlist", "--no-color",
+           "--remote-components", "ejs:github",
+           "--socket-timeout", "20", "--retries", "3"]
     cmd += _ytdlp_js_args()
     if browser_cookies:
         cmd += ["--cookies-from-browser", "chrome"]
+    return cmd
+
+
+def _ytdlp_hint(detail, fallback):
+    for kw, hint in YTDLP_HINTS:
+        if kw in detail:
+            return hint
+    return f"{fallback}：{detail[:300]}"
+
+
+def ytdlp_probe(url, browser_cookies=False, limit=30):
+    cmd = _ytdlp_cmd(browser_cookies) + [
+        "--flat-playlist", "--skip-download", "--dump-json", "--no-warnings",
+        "--playlist-end", str(limit), url,
+    ]
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("解析链接超时，请稍后重试")
+    if proc.returncode != 0:
+        detail = " ".join((proc.stderr or proc.stdout or "").strip().splitlines()[-3:])
+        raise RuntimeError(_ytdlp_hint(detail, "链接解析失败"))
+    entries = []
+    for line in (proc.stdout or "").splitlines():
+        line = line.strip()
+        if not line.startswith("{"):
+            continue
+        try:
+            info = json.loads(line)
+        except ValueError:
+            continue
+        entry_url = info.get("url") or info.get("webpage_url") or None
+        if entry_url and not re.match(r"^https?://", entry_url):
+            entry_url = None
+        entries.append({
+            "index": len(entries) + 1,
+            "title": info.get("title") or info.get("id") or "未命名视频",
+            "duration": info.get("duration"),
+            "uploader": info.get("uploader") or info.get("channel") or "",
+            "url": entry_url,
+        })
+    if not entries:
+        raise RuntimeError("没有解析到视频，链接可能无效或需要登录")
+    return entries
+
+
+def _estimate_size(info):
+    fmts = info.get("formats") or []
+
+    def sz(f):
+        return f.get("filesize") or f.get("filesize_approx") or 0
+
+    video = [f for f in fmts if f.get("vcodec") not in (None, "none")]
+    audio = [f for f in fmts
+             if f.get("vcodec") in (None, "none") and f.get("acodec") not in (None, "none")]
+    if video and audio:
+        v = max(video, key=lambda f: (f.get("height") or 0, f.get("tbr") or 0))
+        a = max(audio, key=lambda f: (f.get("abr") or 0, f.get("tbr") or 0))
+        if sz(v) and sz(a):
+            return sz(v) + sz(a)
+    combined = [f for f in fmts
+                if f.get("acodec") not in (None, "none") and f.get("vcodec") not in (None, "none")]
+    pool = combined or video
+    if pool:
+        best = max(pool, key=lambda f: (f.get("height") or 0, f.get("tbr") or 0))
+        return sz(best) or None
+    return None
+
+
+def ytdlp_video_info(url, browser_cookies=False, playlist_item=0):
+    cmd = _ytdlp_cmd(browser_cookies) + [
+        "--skip-download", "--dump-single-json", "--no-warnings",
+    ]
+    if playlist_item:
+        cmd += ["--playlist-items", str(playlist_item)]
+    cmd.append(url)
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("获取详情超时，请稍后重试")
+    if proc.returncode != 0:
+        detail = " ".join((proc.stderr or proc.stdout or "").strip().splitlines()[-3:])
+        raise RuntimeError(_ytdlp_hint(detail, "获取视频信息失败"))
+    try:
+        info = json.loads(proc.stdout)
+    except ValueError:
+        info = None
+    if not isinstance(info, dict) or info.get("_type") == "playlist":
+        raise RuntimeError("获取视频信息失败")
+    return {
+        "title": info.get("title") or "",
+        "resolution": info.get("resolution") or "",
+        "size": _estimate_size(info),
+        "duration": info.get("duration"),
+    }
+
+
+def ytdlp_download(job_id, url, d, browser_cookies=False, playlist_item=0):
+    cmd = _ytdlp_cmd(browser_cookies) + [
+        "--newline",
+        "-f", YTDLP_SELECTOR,
+        "--merge-output-format", "mp4",
+        "--write-info-json",
+        "-o", str(d / "input.%(ext)s"),
+    ]
+    if playlist_item:
+        cmd += ["--playlist-items", str(playlist_item)]
     cmd.append(url)
 
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
@@ -205,10 +308,7 @@ def ytdlp_download(job_id, url, d, browser_cookies=False):
                 proc.kill()
     if proc.returncode != 0:
         detail = " ".join(errors[-2:]) or last
-        for kw, hint in YTDLP_HINTS:
-            if kw in detail:
-                raise RuntimeError(hint)
-        raise RuntimeError(f"视频下载失败：{detail[:300]}")
+        raise RuntimeError(_ytdlp_hint(detail, "视频下载失败"))
 
 
 def process(job):
@@ -222,7 +322,8 @@ def process(job):
         if job.get("url"):
             set_job(jid, progress=2, step="连接视频网站，获取视频信息...")
             ytdlp_download(jid, job["url"], d,
-                           browser_cookies=bool(job.get("chrome_cookies")))
+                           browser_cookies=bool(job.get("chrome_cookies")),
+                           playlist_item=job.get("playlist_item") or 0)
             check_cancel(jid)
             mp4 = d / "input.mp4"
             if not mp4.exists():
@@ -433,6 +534,36 @@ def ytdlp_update():
                    updated=bool(after and after != before))
 
 
+@app.post("/api/probe")
+def probe_url():
+    url = (request.form.get("url") or "").strip()
+    if not re.match(r"^https?://", url) or len(url) > 500:
+        return jsonify(error="视频链接需要以 http:// 或 https:// 开头"), 400
+    browser_cookies = request.form.get("chrome_cookies") in {"1", "on", "true"}
+    try:
+        entries = ytdlp_probe(url, browser_cookies=browser_cookies)
+    except RuntimeError as exc:
+        return jsonify(error=str(exc)), 502
+    return jsonify(entries=entries)
+
+
+@app.post("/api/video-info")
+def video_info():
+    url = (request.form.get("url") or "").strip()
+    if not re.match(r"^https?://", url) or len(url) > 500:
+        return jsonify(error="链接无效"), 400
+    browser_cookies = request.form.get("chrome_cookies") in {"1", "on", "true"}
+    try:
+        item = int(request.form.get("playlist_item") or 0)
+    except ValueError:
+        item = 0
+    try:
+        return jsonify(ytdlp_video_info(url, browser_cookies=browser_cookies,
+                                        playlist_item=item))
+    except RuntimeError as exc:
+        return jsonify(error=str(exc)), 502
+
+
 @app.post("/api/convert")
 def convert():
     source = request.form.get("source", "file")
@@ -458,6 +589,14 @@ def convert():
             return jsonify(error="目前支持 MP4 / MOV 格式的视频"), 400
 
     chrome_cookies = request.form.get("chrome_cookies") in {"1", "on", "true"}
+    playlist_item = 0
+    if source == "url":
+        try:
+            playlist_item = int(request.form.get("playlist_item") or 0)
+        except ValueError:
+            playlist_item = 0
+        if playlist_item < 0 or playlist_item > 1000:
+            playlist_item = 0
 
     srt_file = request.files.get("srt")
     if mode == "srt" and (not srt_file or not srt_file.filename):
@@ -499,7 +638,7 @@ def convert():
     d = JOBS_DIR / jid
     d.mkdir(parents=True)
     if source == "url":
-        vhash = "u" + hashlib.sha256(url.encode()).hexdigest()[:31]
+        vhash = "u" + hashlib.sha256(f"{url}#{playlist_item}".encode()).hexdigest()[:31]
     else:
         video.save(d / "input.mp4")
         vhash = file_sha256(d / "input.mp4")
@@ -548,6 +687,7 @@ def convert():
         "key": key,
         "url": url or None,
         "chrome_cookies": chrome_cookies,
+        "playlist_item": playlist_item,
         "stem": stem,
         "out_name": stem + ".zh.mp4",
     }
