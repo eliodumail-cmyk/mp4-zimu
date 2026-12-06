@@ -7,74 +7,94 @@
 <style>
   * { box-sizing: border-box; }
   body {
-    margin: 0; min-height: 100vh; padding: 48px 16px;
+    margin: 0; min-height: 100vh; padding: 24px 24px 40px;
     background: linear-gradient(180deg, #eef2f9 0%, #f7f8fa 100%);
     font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
-    color: #1c1f26; display: flex; justify-content: center; align-items: flex-start;
+    color: #1c1f26;
   }
-  .wrap { width: 100%; max-width: 680px; }
-  header { text-align: center; margin-bottom: 28px; }
-  header h1 { margin: 0 0 8px; font-size: 26px; letter-spacing: .5px; }
-  header p { margin: 0; color: #6b7280; font-size: 14px; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  header { display: flex; align-items: baseline; gap: 14px; margin: 0 4px 16px; }
+  header h1 { margin: 0; font-size: 22px; letter-spacing: .4px; }
+  header p { margin: 0; color: #6b7280; font-size: 13px; }
+  .layout {
+    display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
+    gap: 18px; align-items: start;
+  }
   .card {
-    background: #fff; border-radius: 18px; padding: 26px;
+    background: #fff; border-radius: 16px; padding: 20px;
     box-shadow: 0 12px 40px rgba(28, 43, 76, .08), 0 2px 6px rgba(28, 43, 76, .04);
   }
-  .tabs { display: flex; background: #f1f3f8; border-radius: 12px; padding: 4px; margin-bottom: 22px; }
+  .tabs { display: flex; background: #f1f3f8; border-radius: 11px; padding: 3px; margin-bottom: 14px; }
   .tabs button {
-    flex: 1; border: 0; background: transparent; padding: 10px 12px; border-radius: 9px;
-    font-size: 14px; color: #5b6270; cursor: pointer; transition: all .18s;
+    flex: 1; border: 0; background: transparent; padding: 8px 12px; border-radius: 8px;
+    font-size: 13.5px; color: #5b6270; cursor: pointer; transition: all .18s;
   }
   .tabs button.active { background: #fff; color: #1c1f26; font-weight: 600; box-shadow: 0 1px 4px rgba(20,30,60,.12); }
   .dropzone {
-    border: 2px dashed #cfd6e2; border-radius: 14px; padding: 28px 20px; text-align: center;
+    display: flex; align-items: center; gap: 14px;
+    border: 2px dashed #cfd6e2; border-radius: 12px; padding: 13px 16px;
     cursor: pointer; transition: all .18s; background: #fbfcfe;
   }
   .dropzone:hover, .dropzone.over { border-color: #2f6bff; background: #f3f7ff; }
-  .dropzone svg { width: 34px; height: 34px; stroke: #8b93a3; margin-bottom: 6px; }
+  .dropzone svg { width: 28px; height: 28px; flex: none; stroke: #8b93a3; }
   .dropzone.over svg { stroke: #2f6bff; }
-  .dropzone .title { margin: 0; font-size: 15px; font-weight: 500; }
-  .dropzone .hint { margin: 6px 0 0; font-size: 12px; color: #9aa1ae; }
-  .dropzone .fileinfo { margin-top: 8px; font-size: 13px; color: #2f6bff; font-weight: 500; word-break: break-all; }
-  #srtZone { margin-top: 14px; padding: 20px; }
-  .options { margin-top: 22px; display: flex; flex-direction: column; gap: 16px; }
-  .opt-group label, .opt-row label {
-    display: block; font-size: 13px; color: #5b6270; margin-bottom: 8px; font-weight: 500;
+  .dropzone .title { margin: 0; font-size: 14px; font-weight: 500; }
+  .dropzone .hint { margin: 2px 0 0; font-size: 12px; color: #9aa1ae; }
+  .dropzone .fileinfo {
+    margin-left: auto; font-size: 13px; color: #2f6bff; font-weight: 500;
+    max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .seg { display: flex; background: #f1f3f8; border-radius: 10px; padding: 3px; }
+  #srtZone { margin-top: 10px; }
+  .options { margin-top: 16px; display: flex; flex-direction: column; gap: 13px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 13px 18px; align-items: start; }
+  .opt-group label, .opt-row label {
+    display: block; font-size: 12.5px; color: #5b6270; margin-bottom: 6px; font-weight: 500;
+  }
+  .seg { display: flex; background: #f1f3f8; border-radius: 9px; padding: 3px; }
   .seg button {
-    flex: 1; border: 0; background: transparent; padding: 8px; border-radius: 8px;
-    font-size: 13px; color: #5b6270; cursor: pointer; transition: all .18s;
+    flex: 1; border: 0; background: transparent; padding: 7px; border-radius: 7px;
+    font-size: 12.5px; color: #5b6270; cursor: pointer; transition: all .18s;
   }
   #translatorSeg { flex-wrap: wrap; gap: 3px; }
   #translatorSeg button { flex: 1 1 calc(50% - 6px); }
   .seg button.active { background: #fff; color: #1c1f26; font-weight: 600; box-shadow: 0 1px 3px rgba(20,30,60,.12); }
   .seg button:disabled { opacity: .45; cursor: not-allowed; }
-  .hint { font-size: 12px; color: #9aa1ae; margin: 8px 0 0; }
+  .hint { font-size: 12px; color: #9aa1ae; margin: 6px 0 0; line-height: 1.5; }
   .opt-row input, .opt-row select {
-    width: 100%; padding: 10px 12px; border: 1px solid #dbe0ea; border-radius: 10px;
-    font-size: 14px; color: #1c1f26; background: #fff; outline: none;
+    width: 100%; padding: 9px 11px; border: 1px solid #dbe0ea; border-radius: 9px;
+    font-size: 13.5px; color: #1c1f26; background: #fff; outline: none;
   }
   .opt-row input:focus, .opt-row select:focus { border-color: #2f6bff; }
   .primary {
-    width: 100%; margin-top: 24px; padding: 14px; border: 0; border-radius: 12px;
-    background: #2f6bff; color: #fff; font-size: 16px; font-weight: 600; cursor: pointer;
+    width: 100%; margin-top: 16px; padding: 12px; border: 0; border-radius: 11px;
+    background: #2f6bff; color: #fff; font-size: 15px; font-weight: 600; cursor: pointer;
     transition: all .18s;
   }
   .primary:hover:not(:disabled) { background: #2558d6; }
   .primary:disabled { background: #c3cede; cursor: not-allowed; }
-  #progress { margin-top: 22px; }
-  .bar { height: 8px; background: #edf0f6; border-radius: 99px; overflow: hidden; }
+  .foot { text-align: center; margin-top: 10px; }
+  .status { position: sticky; top: 24px; min-height: 540px; display: flex; flex-direction: column; }
+  .status-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
+  .status-head h2 { margin: 0; font-size: 15px; }
+  .status-eta { margin: 0; }
+  .idle {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 8px; padding: 48px 16px; border: 1px dashed #e2e7f0; border-radius: 12px;
+    color: #9aa1ae; font-size: 13px; text-align: center; line-height: 1.7;
+  }
+  .idle svg { width: 34px; height: 34px; stroke: #c2c9d6; }
+  .pct { font-size: 34px; font-weight: 700; letter-spacing: -1px; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
+  .bar { height: 10px; background: #edf0f6; border-radius: 99px; overflow: hidden; }
   .bar i {
     display: block; height: 100%; width: 0; border-radius: 99px;
     background: linear-gradient(90deg, #2f6bff, #6f9dff); transition: width .4s ease;
   }
-  #step { margin: 10px 0 0; font-size: 13px; color: #5b6270; }
-  #result { margin-top: 24px; border-top: 1px solid #eef0f4; padding-top: 22px; }
-  #result h2 { margin: 0 0 14px; font-size: 17px; }
+  #step { margin: 12px 0 0; font-size: 13.5px; color: #5b6270; }
+  #result { margin-top: 16px; }
+  #result h2 { margin: 0 0 12px; font-size: 16px; }
   .dl {
     display: flex; align-items: center; justify-content: center; gap: 8px;
-    padding: 13px; border-radius: 12px; text-decoration: none; font-size: 15px;
+    padding: 12px; border-radius: 11px; text-decoration: none; font-size: 14.5px;
     font-weight: 600; margin-bottom: 10px; transition: all .18s;
   }
   .dl.video { background: #e8f8ef; color: #0d7a3e; }
@@ -82,13 +102,14 @@
   .dl.srt { background: #f1f3f8; color: #3c4350; }
   .dl.srt:hover { background: #e7eaf1; }
   .ghost {
-    width: 100%; padding: 12px; border: 1px solid #dbe0ea; border-radius: 12px;
-    background: #fff; font-size: 14px; color: #5b6270; cursor: pointer;
+    width: 100%; padding: 11px; border: 1px solid #dbe0ea; border-radius: 11px;
+    background: #fff; font-size: 13.5px; color: #5b6270; cursor: pointer;
   }
   .ghost:hover { border-color: #b9c3d6; color: #1c1f26; }
-  .error { margin: 18px 0 0; padding: 12px 14px; background: #fdecec; color: #b42318; border-radius: 10px; font-size: 13px; }
-  #live { margin-top: 14px; background: #f7f9fc; border: 1px solid #e6eaf2; border-radius: 12px; padding: 10px 14px; }
-  .live-item { padding: 7px 0; border-top: 1px dashed #e6eaf2; font-size: 13px; line-height: 1.5; }
+  .error { margin: 0 0 12px; padding: 11px 13px; background: #fdecec; color: #b42318; border-radius: 9px; font-size: 13px; }
+  #live { margin-top: 14px; flex: 1; min-height: 0; overflow-y: auto; max-height: 46vh;
+    background: #f7f9fc; border: 1px solid #e6eaf2; border-radius: 11px; padding: 8px 13px; }
+  .live-item { padding: 6px 0; border-top: 1px dashed #e6eaf2; font-size: 13px; line-height: 1.5; }
   .live-item:first-child { border-top: 0; }
   .live-item .en { color: #8b93a3; font-size: 12px; margin-bottom: 2px; }
   .live-item .zh { color: #1c1f26; font-weight: 500; }
@@ -97,6 +118,10 @@
   .spin { display: inline-block; width: 12px; height: 12px; border: 2px solid #c7d4ef; border-top-color: #2f6bff; border-radius: 50%; animation: r .8s linear infinite; vertical-align: -2px; margin-right: 6px; }
   @keyframes r { to { transform: rotate(360deg); } }
   [hidden] { display: none !important; }
+  @media (max-width: 720px) {
+    .layout { grid-template-columns: 1fr; }
+    .status { position: static; min-height: 0; }
+  }
 </style>
 </head>
 <body>
@@ -106,143 +131,173 @@
     <p>本地处理 · 免费 · 视频不会上传到云端</p>
   </header>
 
-  <main class="card">
-    <div class="tabs">
-      <button data-mode="auto" class="active">自动生成中文字幕</button>
-      <button data-mode="srt">我已有字幕（SRT）</button>
-    </div>
+  <main class="layout">
+    <section class="card">
+      <div class="tabs">
+        <button data-mode="auto" class="active">自动生成中文字幕</button>
+        <button data-mode="srt">我已有字幕（SRT）</button>
+      </div>
 
-    <div id="videoZone" class="dropzone">
-      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>
-      </svg>
-      <p class="title">拖入视频，或点击选择</p>
-      <p class="hint">支持 MP4 / MOV</p>
-      <div class="fileinfo" hidden></div>
-      <input type="file" id="videoInput" accept=".mp4,.mov,.m4v,video/mp4" hidden>
-    </div>
-
-    <div id="srtZone" class="dropzone" hidden>
-      <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
-        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>
-      </svg>
-      <p class="title">拖入字幕文件，或点击选择</p>
-      <p class="hint">支持 .srt（UTF-8 / GBK 均可）</p>
-      <div class="fileinfo" hidden></div>
-      <input type="file" id="srtInput" accept=".srt,.vtt" hidden>
-    </div>
-
-    <div class="options">
-      <div class="opt-group">
-        <label>字幕方式</label>
-        <div class="seg" id="burnSeg">
-          <button data-burn="0" class="active">软字幕（快）</button>
-          <button data-burn="1">烧录进画面</button>
+      <div id="videoZone" class="dropzone">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>
+        </svg>
+        <div>
+          <p class="title">拖入视频，或点击选择</p>
+          <p class="hint">支持 MP4 / MOV</p>
         </div>
-        <p class="hint" id="burnHint">软字幕几秒完成，播放器字幕里可开关；烧录则任何播放器都显示，但需重新编码。</p>
+        <div class="fileinfo" hidden></div>
+        <input type="file" id="videoInput" accept=".mp4,.mov,.m4v,video/mp4" hidden>
       </div>
 
-      <div class="opt-group" id="translatorGroup">
-        <label>翻译引擎</label>
-        <div class="seg" id="translatorSeg">
-          <button data-tr="llm" class="active">本地大模型</button>
-          <button data-tr="online">在线大模型</button>
-          <button data-tr="nmt">快速机翻（本地）</button>
-          <button data-tr="free">免费机翻</button>
+      <div id="srtZone" class="dropzone" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M8 13h8"/><path d="M8 17h5"/>
+        </svg>
+        <div>
+          <p class="title">拖入字幕文件，或点击选择</p>
+          <p class="hint">支持 .srt（UTF-8 / GBK 均可）</p>
         </div>
-        <p class="hint" id="translatorHint">用本地 Qwen 模型翻译：口语化、结合上下文补全断句，比机翻自然。每 20 行一批，长视频耗时较长。</p>
+        <div class="fileinfo" hidden></div>
+        <input type="file" id="srtInput" accept=".srt,.vtt" hidden>
       </div>
 
-      <div class="opt-row" id="llmRow">
-        <label>本地模型</label>
-        <select id="llmModel">
-          <option value="qwen3:4b">Qwen3 4B（快速，约 2 倍）</option>
-          <option value="qwen3:8b" selected>Qwen3 8B（推荐，质量更好）</option>
-          <option value="qwen3:14b">Qwen3 14B（更自然，较慢）</option>
-        </select>
-      </div>
+      <div class="options">
+        <div class="grid2">
+          <div class="opt-group">
+            <label>字幕方式</label>
+            <div class="seg" id="burnSeg">
+              <button data-burn="0" class="active">软字幕（快）</button>
+              <button data-burn="1">烧录进画面</button>
+            </div>
+            <p class="hint" id="burnHint">软字幕几秒完成，播放器字幕里可开关；烧录则任何播放器都显示，但需重新编码。</p>
+          </div>
 
-      <div id="onlineRow" hidden>
-        <div class="opt-row">
-          <label>服务商预设</label>
-          <select id="onlinePreset">
-            <option value="zhipu" selected>智谱 GLM-4-Flash（国内，注册免费）</option>
-            <option value="deepseek">DeepSeek（国内，便宜质量高）</option>
-            <option value="gemini">Google Gemini（国外，免费额度大）</option>
-            <option value="groq">Groq（国外，免费额度大）</option>
-            <option value="openrouter">OpenRouter（国外，有免费模型）</option>
-            <option value="siliconflow">硅基流动（国内，有免费模型）</option>
-            <option value="dashscope">通义千问（国内，DashScope）</option>
-            <option value="custom">自定义 OpenAI 兼容接口</option>
+          <div class="opt-group" id="translatorGroup">
+            <label>翻译引擎</label>
+            <div class="seg" id="translatorSeg">
+              <button data-tr="llm" class="active">本地大模型</button>
+              <button data-tr="online">在线大模型</button>
+              <button data-tr="nmt">快速机翻（本地）</button>
+              <button data-tr="free">免费机翻</button>
+            </div>
+            <p class="hint" id="translatorHint">用本地 Qwen 模型翻译：口语化、结合上下文补全断句，比机翻自然。每 20 行一批，长视频耗时较长。</p>
+          </div>
+        </div>
+
+        <div class="grid2">
+          <div class="opt-row" id="languageRow">
+            <label>视频语言</label>
+            <select id="language">
+              <option value="en" selected>英语</option>
+              <option value="ja">日语</option>
+            </select>
+          </div>
+
+          <div class="opt-row" id="modelRow">
+            <label>识别精度</label>
+            <select id="model">
+              <option value="small.en" selected>标准 small（已就绪）</option>
+              <option value="base.en">快速 base（首次需下载约 145MB）</option>
+              <option value="medium.en">高精度 medium（首次需下载约 1.5GB）</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="opt-row" id="llmRow">
+          <label>本地模型</label>
+          <select id="llmModel">
+            <option value="qwen3:4b">Qwen3 4B（快速，约 2 倍）</option>
+            <option value="qwen3:8b" selected>Qwen3 8B（推荐，质量更好）</option>
+            <option value="qwen3:14b">Qwen3 14B（更自然，较慢）</option>
           </select>
         </div>
-        <div class="opt-row" style="margin-top:12px;">
-          <label>接口地址</label>
-          <input id="onlineBase" placeholder="https://open.bigmodel.cn/api/paas/v4">
+
+        <div id="onlineRow" hidden>
+          <div class="grid2">
+            <div class="opt-row">
+              <label>服务商预设</label>
+              <select id="onlinePreset">
+                <option value="zhipu" selected>智谱 GLM-4-Flash（国内，注册免费）</option>
+                <option value="deepseek">DeepSeek（国内，便宜质量高）</option>
+                <option value="gemini">Google Gemini（国外，免费额度大）</option>
+                <option value="groq">Groq（国外，免费额度大）</option>
+                <option value="openrouter">OpenRouter（国外，有免费模型）</option>
+                <option value="siliconflow">硅基流动（国内，有免费模型）</option>
+                <option value="dashscope">通义千问（国内，DashScope）</option>
+                <option value="custom">自定义 OpenAI 兼容接口</option>
+              </select>
+            </div>
+            <div class="opt-row">
+              <label>接口地址</label>
+              <input id="onlineBase" placeholder="https://open.bigmodel.cn/api/paas/v4">
+            </div>
+          </div>
+          <div class="grid2" style="margin-top:12px;">
+            <div class="opt-row">
+              <label>模型名称</label>
+              <input id="onlineModel" placeholder="glm-4-flash">
+            </div>
+            <div class="opt-row">
+              <label>API Key</label>
+              <input id="onlineKey" type="password" autocomplete="off" placeholder="仅保存在本机浏览器">
+            </div>
+          </div>
+          <p class="hint">只把字幕文本发送给所选服务商；Key 只保存在本机浏览器，不经过其他服务器。</p>
         </div>
-        <div class="opt-row" style="margin-top:12px;">
-          <label>模型名称</label>
-          <input id="onlineModel" placeholder="glm-4-flash">
+
+        <div class="grid2">
+          <div class="opt-row" id="emailRow">
+            <label>翻译邮箱（可选）</label>
+            <input id="email" type="email" placeholder="仅免费机翻模式使用，填邮箱可提高额度">
+          </div>
+
+          <div class="opt-row" id="saveRow" hidden>
+            <label style="display:flex;align-items:center;gap:8px;font-weight:400;margin:0;color:#5b6270;">
+              <input type="checkbox" id="autoSave" checked style="width:auto;margin:0;">
+              处理完自动保存到视频所在文件夹
+            </label>
+            <p class="hint" id="saveHint">第一次需要选一次文件夹（选原视频所在的那个），之后自动保存进去。</p>
+          </div>
         </div>
-        <div class="opt-row" style="margin-top:12px;">
-          <label>API Key</label>
-          <input id="onlineKey" type="password" autocomplete="off" placeholder="仅保存在本机浏览器">
-        </div>
-        <p class="hint">只把英文字幕文本发送给所选服务商；Key 只保存在本机浏览器，不经过其他服务器。</p>
       </div>
 
-      <div class="opt-row" id="languageRow">
-        <label>视频语言</label>
-        <select id="language">
-          <option value="en" selected>英语</option>
-          <option value="ja">日语</option>
-        </select>
-      </div>
-
-      <div class="opt-row" id="modelRow">
-        <label>识别精度</label>
-        <select id="model">
-          <option value="small.en" selected>标准 small（已就绪）</option>
-          <option value="base.en">快速 base（首次需下载约 145MB）</option>
-          <option value="medium.en">高精度 medium（首次需下载约 1.5GB）</option>
-        </select>
-      </div>
-
-      <div class="opt-row" id="saveRow" hidden>
-        <label style="display:flex;align-items:center;gap:8px;font-weight:400;margin:0;color:#5b6270;">
-          <input type="checkbox" id="autoSave" checked style="width:auto;margin:0;">
-          处理完自动保存到视频所在文件夹
-        </label>
-        <p class="hint" id="saveHint">第一次需要选一次文件夹（选原视频所在的那个），之后自动保存进去。</p>
-      </div>
-
-      <div class="opt-row" id="emailRow">
-        <label>翻译邮箱（可选）</label>
-        <input id="email" type="email" placeholder="仅免费机翻模式使用，填邮箱可提高额度">
-      </div>
-    </div>
-
-    <button id="go" class="primary" disabled>开始处理</button>
-    <p class="hint" style="text-align:center;margin-top:10px;">长视频需要一些时间；处理期间请勿合盖或让电脑睡眠，否则任务会暂停。<br>提交新任务会自动取消前面还没跑完的任务。</p>
-
-    <section id="progress" hidden>
-      <div class="bar"><i id="barFill"></i></div>
-      <p id="step"></p>
-      <p id="eta" class="hint" hidden></p>
+      <button id="go" class="primary" disabled>开始处理</button>
+      <p class="hint foot">长视频需要一些时间，处理期间请勿合盖或让电脑睡眠；提交新任务会自动取消前面还没跑完的任务。</p>
     </section>
 
-    <section id="live" hidden>
-      <div id="liveList"></div>
-    </section>
+    <aside class="card status">
+      <div class="status-head">
+        <h2>处理状态</h2>
+        <span id="eta" class="hint status-eta" hidden></span>
+      </div>
 
-    <section id="result" hidden>
-      <h2>处理完成 <span id="elapsed" class="elapsed"></span></h2>
-      <div id="fileList"></div>
-      <p id="saveResult" class="hint"></p>
-      <button id="again" class="ghost">再处理一个视频</button>
-    </section>
+      <p id="error" class="error" hidden></p>
 
-    <p id="error" class="error" hidden></p>
+      <div id="idleHint" class="idle">
+        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
+        </svg>
+        <span>选择视频和参数后点「开始处理」<br>进度、识别结果和翻译内容会实时显示在这里</span>
+      </div>
+
+      <section id="progress" hidden>
+        <div class="pct" id="pctText">0%</div>
+        <div class="bar"><i id="barFill"></i></div>
+        <p id="step"></p>
+      </section>
+
+      <section id="result" hidden>
+        <h2>处理完成 <span id="elapsed" class="elapsed"></span></h2>
+        <div id="fileList"></div>
+        <p id="saveResult" class="hint"></p>
+        <button id="again" class="ghost">再处理一个视频</button>
+      </section>
+
+      <section id="live" hidden>
+        <div id="liveList"></div>
+      </section>
+    </aside>
   </main>
 </div>
 
@@ -255,6 +310,13 @@
   const goBtn = $("#go"), progress = $("#progress"), barFill = $("#barFill");
   const stepText = $("#step"), result = $("#result"), fileList = $("#fileList"), errorBox = $("#error");
   const liveBox = $("#live"), liveList = $("#liveList");
+  const pctText = $("#pctText"), idleHint = $("#idleHint");
+
+  function setPct(p) {
+    p = Math.round(p);
+    barFill.style.width = p + "%";
+    pctText.textContent = p + "%";
+  }
 
   const canSaveToDir = typeof window.showDirectoryPicker === "function";
 
@@ -530,9 +592,11 @@
 
     goBtn.disabled = true;
     goBtn.textContent = "上传中...";
-    progress.hidden = false;
+    idleHint.hidden = true;
     liveBox.hidden = true;
-    barFill.style.width = "0%";
+    result.hidden = true;
+    progress.hidden = false;
+    setPct(0);
     stepText.innerHTML = '<span class="spin"></span>正在上传视频...';
 
     const xhr = new XMLHttpRequest();
@@ -540,7 +604,7 @@
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) {
         const pct = Math.round(e.loaded * 100 / e.total);
-        barFill.style.width = pct + "%";
+        setPct(pct);
         stepText.innerHTML = '<span class="spin"></span>正在上传视频... ' + pct + '%';
       }
     };
@@ -565,7 +629,7 @@
         const r = await fetch("/api/jobs/" + state.jobId);
         const job = await r.json();
         if (job.started_at) state.startedAt = job.started_at;
-        if (job.progress != null) barFill.style.width = job.progress + "%";
+        if (job.progress != null) setPct(job.progress);
         if (job.status === "done") {
           clearInterval(state.timer);
           finish(job);
@@ -648,8 +712,9 @@
     result.hidden = true;
     progress.hidden = true;
     liveBox.hidden = true;
+    idleHint.hidden = false;
     $("#eta").hidden = true;
-    barFill.style.width = "0%";
+    setPct(0);
     goBtn.textContent = "开始处理";
     showError("");
     refreshGo();
