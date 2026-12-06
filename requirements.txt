@@ -1,3 +1,4 @@
 faster-whisper>=1.0.0
 requests>=2.28
 flask>=3.0
+yt-dlp

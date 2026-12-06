@@ -8,6 +8,7 @@ import queue
 import re
 import shutil
 import subprocess
+import sys
 import threading
 import time
 import uuid
@@ -114,6 +115,102 @@ def decode_srt(raw):
     return raw.decode("utf-8", "replace")
 
 
+_ytdlp_ver = {"value": None}
+
+
+def ytdlp_current_version():
+    if _ytdlp_ver["value"]:
+        return _ytdlp_ver["value"]
+    try:
+        out = subprocess.check_output(
+            [sys.executable, "-m", "yt_dlp", "--version"],
+            text=True, timeout=30, stderr=subprocess.DEVNULL,
+        ).strip()
+        _ytdlp_ver["value"] = out or None
+    except (subprocess.SubprocessError, OSError):
+        _ytdlp_ver["value"] = None
+    return _ytdlp_ver["value"]
+
+
+def _ytdlp_js_args():
+    deno = shutil.which("deno")
+    if not deno and Path("/opt/homebrew/bin/deno").exists():
+        deno = "/opt/homebrew/bin/deno"
+    if deno:
+        return ["--js-runtimes", f"deno:{deno}"]
+    for cand in (shutil.which("node"), "/opt/homebrew/bin/node", "/usr/local/bin/node"):
+        if not cand or not Path(cand).exists():
+            continue
+        try:
+            ver = subprocess.check_output([cand, "--version"], text=True, timeout=5).strip()
+            if int(ver.lstrip("v").split(".")[0]) >= 22:
+                return ["--js-runtimes", f"node:{cand}"]
+        except (subprocess.SubprocessError, OSError, ValueError):
+            continue
+    return []
+
+
+YTDLP_HINTS = [
+    ("Sign in to confirm", "YouTube 要求人机验证：请先在 Chrome 中打开 youtube.com 并登录账号，"
+                           "然后勾选「使用 Chrome 登录状态」再试。"),
+    ("could not find chrome cookies database", "没有找到 Chrome 的登录数据："
+                                               "请先用 Chrome 打开 youtube.com 并登录一次。"),
+    ("No video formats found", "没能获取视频格式：请确认链接可正常播放；"
+                               "YouTube 请先在 Chrome 登录后再试。"),
+]
+
+
+def ytdlp_download(job_id, url, d, browser_cookies=False):
+    cmd = [
+        sys.executable, "-m", "yt_dlp",
+        "-4", "--no-playlist", "--newline", "--no-color",
+        "--remote-components", "ejs:github",
+        "-f", "bv*[ext=mp4]+ba[ext=m4a]/b[ext=mp4]/bv*+ba/b",
+        "--merge-output-format", "mp4",
+        "--write-info-json",
+        "--socket-timeout", "20", "--retries", "5",
+        "-o", str(d / "input.%(ext)s"),
+    ]
+    cmd += _ytdlp_js_args()
+    if browser_cookies:
+        cmd += ["--cookies-from-browser", "chrome"]
+    cmd.append(url)
+
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, bufsize=1)
+    last = ""
+    errors = []
+    try:
+        for line in proc.stdout:
+            check_cancel(job_id)
+            line = line.strip()
+            if not line:
+                continue
+            last = line
+            if "ERROR" in line:
+                errors.append(line)
+            m = re.search(r"\[download\]\s+([\d.]+)%", line)
+            if m:
+                pct = float(m.group(1))
+                set_job(job_id, progress=2 + 6 * pct / 100,
+                        step=f"下载视频中... {pct:.1f}%")
+            elif line.startswith("[Merger]") or "Merging formats" in line:
+                set_job(job_id, progress=8, step="下载完成，合并音视频...")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    if proc.returncode != 0:
+        detail = " ".join(errors[-2:]) or last
+        for kw, hint in YTDLP_HINTS:
+            if kw in detail:
+                raise RuntimeError(hint)
+        raise RuntimeError(f"视频下载失败：{detail[:300]}")
+
+
 def process(job):
     jid = job["id"]
     d = job["dir"]
@@ -122,6 +219,30 @@ def process(job):
         started = time.time()
         set_job(jid, status="running", progress=2, step="准备中...",
                 started_at=started, log=[], asr="")
+        if job.get("url"):
+            set_job(jid, progress=2, step="连接视频网站，获取视频信息...")
+            ytdlp_download(jid, job["url"], d,
+                           browser_cookies=bool(job.get("chrome_cookies")))
+            check_cancel(jid)
+            mp4 = d / "input.mp4"
+            if not mp4.exists():
+                vids = [p for p in d.glob("input.*")
+                        if p.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov")]
+                if not vids:
+                    raise RuntimeError("下载完成但没有找到视频文件")
+                subprocess.run(
+                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(vids[0]),
+                     "-c", "copy", "-movflags", "+faststart", str(mp4)],
+                    check=True, timeout=600)
+                vids[0].unlink(missing_ok=True)
+            title = "video"
+            try:
+                title = json.loads((d / "input.info.json").read_text()).get("title") or "video"
+            except (OSError, ValueError):
+                pass
+            job["stem"] = safe_stem(title)
+            job["out_name"] = job["stem"] + ".zh.mp4"
+            job["vhash"] = file_sha256(mp4)
         if job["mode"] == "srt":
             srt = d / "subtitle.srt"
             set_job(jid, progress=35, step="字幕已就绪，合成视频中...")
@@ -279,21 +400,64 @@ def index():
 
 @app.get("/api/meta")
 def meta():
-    return jsonify(version=2, translators=["llm", "online", "nmt", "free"])
+    return jsonify(version=3, translators=["llm", "online", "nmt", "free"],
+                   url_source=True, ytdlp=ytdlp_current_version())
+
+
+@app.get("/api/ytdlp")
+def ytdlp_info():
+    return jsonify(version=ytdlp_current_version())
+
+
+@app.post("/api/ytdlp/update")
+def ytdlp_update():
+    with jobs_lock:
+        busy = any(j["status"] in ("queued", "running") for j in jobs.values())
+    if busy:
+        return jsonify(error="有任务正在处理，请等任务结束后再更新"), 409
+    before = ytdlp_current_version()
+    try:
+        proc = subprocess.run(
+            [sys.executable, "-m", "pip", "install", "--upgrade",
+             "--disable-pip-version-check", "--no-input", "yt-dlp"],
+            capture_output=True, text=True, timeout=240,
+        )
+    except subprocess.TimeoutExpired:
+        return jsonify(error="更新超时，请检查网络后重试"), 504
+    if proc.returncode != 0:
+        tail = (proc.stderr or proc.stdout or "").strip().splitlines()[-3:]
+        return jsonify(error="更新失败：" + " / ".join(tail)[-300:]), 502
+    _ytdlp_ver["value"] = None
+    after = ytdlp_current_version()
+    return jsonify(version=after, before=before,
+                   updated=bool(after and after != before))
 
 
 @app.post("/api/convert")
 def convert():
-    video = request.files.get("video")
-    if not video or not video.filename:
-        return jsonify(error="请选择视频文件"), 400
-    suffix = Path(video.filename).suffix.lower()
-    if suffix not in {".mp4", ".mov", ".m4v"}:
-        return jsonify(error="目前支持 MP4 / MOV 格式的视频"), 400
+    source = request.form.get("source", "file")
+    if source not in {"file", "url"}:
+        return jsonify(error="未知的视频来源"), 400
 
     mode = request.form.get("mode", "auto")
     if mode not in {"auto", "srt"}:
         return jsonify(error="未知的处理模式"), 400
+    if source == "url" and mode == "srt":
+        return jsonify(error="已有字幕模式仅支持本地视频"), 400
+
+    video = request.files.get("video")
+    url = (request.form.get("url") or "").strip()
+    if source == "url":
+        if not re.match(r"^https?://", url) or len(url) > 500:
+            return jsonify(error="视频链接需要以 http:// 或 https:// 开头"), 400
+    else:
+        if not video or not video.filename:
+            return jsonify(error="请选择视频文件"), 400
+        suffix = Path(video.filename).suffix.lower()
+        if suffix not in {".mp4", ".mov", ".m4v"}:
+            return jsonify(error="目前支持 MP4 / MOV 格式的视频"), 400
+
+    chrome_cookies = request.form.get("chrome_cookies") in {"1", "on", "true"}
 
     srt_file = request.files.get("srt")
     if mode == "srt" and (not srt_file or not srt_file.filename):
@@ -334,7 +498,11 @@ def convert():
     jid = uuid.uuid4().hex[:12]
     d = JOBS_DIR / jid
     d.mkdir(parents=True)
-    video.save(d / "input.mp4")
+    if source == "url":
+        vhash = "u" + hashlib.sha256(url.encode()).hexdigest()[:31]
+    else:
+        video.save(d / "input.mp4")
+        vhash = file_sha256(d / "input.mp4")
 
     text = ""
     if mode == "srt":
@@ -342,7 +510,6 @@ def convert():
         (d / "subtitle.srt").write_text(text, encoding="utf-8")
 
     burn = request.form.get("burn") in {"1", "on", "true"}
-    vhash = file_sha256(d / "input.mp4")
     key = f"{vhash}:{mode}:{language}:{model}:{translator}:{int(burn)}"
     if translator == "online":
         key += f":{online_base_url}:{online_model}"
@@ -363,6 +530,7 @@ def convert():
                 other["cancel"] = True
                 other["step"] = "正在停止，准备处理新任务..."
 
+    stem = safe_stem(video.filename) if source == "file" else "video"
     job = {
         "id": jid,
         "dir": d,
@@ -378,8 +546,10 @@ def convert():
         "online_api_key": online_api_key,
         "vhash": vhash,
         "key": key,
-        "stem": safe_stem(video.filename),
-        "out_name": safe_stem(video.filename) + ".zh.mp4",
+        "url": url or None,
+        "chrome_cookies": chrome_cookies,
+        "stem": stem,
+        "out_name": stem + ".zh.mp4",
     }
     with jobs_lock:
         jobs[jid] = {"status": "queued", "step": "排队中，马上开始...",

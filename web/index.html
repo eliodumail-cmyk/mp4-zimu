@@ -45,6 +45,25 @@
     max-width: 46%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   #srtZone { margin-top: 10px; }
+  #sourceSeg { margin-bottom: 10px; }
+  #urlZone { border: 2px dashed #cfd6e2; border-radius: 12px; padding: 12px 16px; background: #fbfcfe; }
+  #urlZone input[type="text"] {
+    width: 100%; padding: 10px 12px; border: 1px solid #dbe0ea; border-radius: 9px;
+    font-size: 14px; outline: none;
+  }
+  #urlZone input[type="text"]:focus { border-color: #2f6bff; }
+  .ytdlp-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
+  .mini {
+    border: 1px solid #dbe0ea; background: #fff; border-radius: 7px; padding: 4px 10px;
+    font-size: 12px; color: #5b6270; cursor: pointer;
+  }
+  .mini:hover:not(:disabled) { border-color: #b9c3d6; color: #1c1f26; }
+  .mini:disabled { opacity: .55; cursor: not-allowed; }
+  .chrome-cookie {
+    display: flex; align-items: flex-start; gap: 8px; margin-top: 10px;
+    font-size: 12.5px; color: #5b6270; line-height: 1.5; cursor: pointer;
+  }
+  .chrome-cookie input { margin: 3px 0 0; flex: none; }
   .options { margin-top: 16px; display: flex; flex-direction: column; gap: 13px; }
   .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 13px 18px; align-items: start; }
   .opt-group label, .opt-row label {
@@ -138,6 +157,11 @@
         <button data-mode="srt">我已有字幕（SRT）</button>
       </div>
 
+      <div class="seg" id="sourceSeg">
+        <button data-source="file" class="active">本地视频</button>
+        <button data-source="url">粘贴视频链接</button>
+      </div>
+
       <div id="videoZone" class="dropzone">
         <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
           <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M17 8l-5-5-5 5"/><path d="M12 3v12"/>
@@ -148,6 +172,20 @@
         </div>
         <div class="fileinfo" hidden></div>
         <input type="file" id="videoInput" accept=".mp4,.mov,.m4v,video/mp4" hidden>
+      </div>
+
+      <div id="urlZone" hidden>
+        <input type="text" id="videoUrl" placeholder="粘贴视频链接，如 https://www.youtube.com/watch?v=..." autocomplete="off">
+        <p class="hint" style="margin-top:6px;">支持 YouTube、Bilibili 等 yt-dlp 可解析的网站，下载后自动识别和翻译。</p>
+        <label class="chrome-cookie">
+          <input type="checkbox" id="chromeCookies">
+          <span>使用 Chrome 登录状态（YouTube 提示人机验证时勾选；需先在 Chrome 里登录 YouTube）</span>
+        </label>
+        <div class="ytdlp-row">
+          <span class="hint" id="ytdlpVer" style="margin:0;">下载器 yt-dlp —</span>
+          <button id="ytdlpUpdate" class="mini">检查更新</button>
+          <span class="hint" id="ytdlpMsg" style="margin:0;"></span>
+        </div>
       </div>
 
       <div id="srtZone" class="dropzone" hidden>
@@ -303,10 +341,10 @@
 
 <script>
   const $ = (s) => document.querySelector(s);
-  const state = { mode: "auto", video: null, srt: null, burn: false, translator: "llm", jobId: null, timer: null, startedAt: null, dirHandle: null };
+  const state = { mode: "auto", source: "file", url: "", chromeCookies: false, video: null, srt: null, burn: false, translator: "llm", jobId: null, timer: null, startedAt: null, dirHandle: null };
 
-  const videoZone = $("#videoZone"), srtZone = $("#srtZone");
-  const videoInput = $("#videoInput"), srtInput = $("#srtInput");
+  const videoZone = $("#videoZone"), srtZone = $("#srtZone"), urlZone = $("#urlZone");
+  const videoInput = $("#videoInput"), srtInput = $("#srtInput"), videoUrl = $("#videoUrl"), sourceSeg = $("#sourceSeg");
   const goBtn = $("#go"), progress = $("#progress"), barFill = $("#barFill");
   const stepText = $("#step"), result = $("#result"), fileList = $("#fileList"), errorBox = $("#error");
   const liveBox = $("#live"), liveList = $("#liveList");
@@ -397,10 +435,12 @@
     return Math.ceil(n / 1024) + " KB";
   }
 
-  function setMode(mode) {
-    state.mode = mode;
-    document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
-    const isSrt = mode === "srt";
+  function applyVisibility() {
+    const isSrt = state.mode === "srt";
+    const srcUrl = !isSrt && state.source === "url";
+    sourceSeg.hidden = isSrt;
+    videoZone.hidden = srcUrl;
+    urlZone.hidden = !srcUrl;
     srtZone.hidden = !isSrt;
     $("#modelRow").hidden = isSrt;
     $("#languageRow").hidden = isSrt;
@@ -409,6 +449,18 @@
     $("#onlineRow").hidden = isSrt || state.translator !== "online";
     $("#emailRow").hidden = isSrt || state.translator !== "free";
     refreshGo();
+  }
+
+  function setMode(mode) {
+    state.mode = mode;
+    document.querySelectorAll(".tabs button").forEach(b => b.classList.toggle("active", b.dataset.mode === mode));
+    applyVisibility();
+  }
+
+  function setSource(src) {
+    state.source = src;
+    document.querySelectorAll("#sourceSeg button").forEach(b => b.classList.toggle("active", b.dataset.source === src));
+    applyVisibility();
   }
 
   function pickFile(zone, input, key, accept) {
@@ -440,7 +492,12 @@
   }
 
   function refreshGo() {
-    const ok = state.video && (state.mode !== "srt" || state.srt) && !state.jobId;
+    let ok = false;
+    if (!state.jobId) {
+      if (state.mode === "srt") ok = !!(state.video && state.srt);
+      else if (state.source === "url") ok = /^https?:\/\//.test(state.url);
+      else ok = !!state.video;
+    }
     goBtn.disabled = !ok;
   }
 
@@ -450,6 +507,12 @@
   }
 
   document.querySelectorAll(".tabs button").forEach(b => b.onclick = () => setMode(b.dataset.mode));
+  document.querySelectorAll("#sourceSeg button").forEach(b => b.onclick = () => {
+    if (!b.disabled) setSource(b.dataset.source);
+  });
+  videoUrl.addEventListener("input", () => { state.url = videoUrl.value.trim(); refreshGo(); });
+  videoUrl.addEventListener("keydown", (e) => { if (e.key === "Enter" && !goBtn.disabled) goBtn.click(); });
+  $("#chromeCookies").onchange = () => { state.chromeCookies = $("#chromeCookies").checked; };
 
   document.querySelectorAll("#burnSeg button").forEach(b => b.onclick = () => {
     state.burn = b.dataset.burn === "1";
@@ -546,6 +609,14 @@
   fetch("/api/meta")
     .then(r => (r.ok ? r.json() : null))
     .then(m => {
+      if (m && m.url_source) {
+        $("#ytdlpVer").textContent = "下载器 yt-dlp " + (m.ytdlp || "—");
+      } else {
+        const urlBtn = document.querySelector('#sourceSeg button[data-source="url"]');
+        urlBtn.disabled = true;
+        urlBtn.textContent = "链接（重启后）";
+        urlBtn.title = "当前服务是旧版本，等手头任务结束后会自动重启生效";
+      }
       if (m && (m.translators || []).includes("online")) return;
       const btn = document.querySelector('#translatorSeg button[data-tr="online"]');
       btn.disabled = true;
@@ -553,6 +624,24 @@
       btn.title = "当前服务是旧版本，等手头任务结束后会自动重启生效";
     })
     .catch(() => {});
+
+  $("#ytdlpUpdate").onclick = async () => {
+    const btn = $("#ytdlpUpdate");
+    btn.disabled = true;
+    btn.textContent = "更新中...";
+    $("#ytdlpMsg").textContent = "";
+    try {
+      const r = await fetch("/api/ytdlp/update", { method: "POST" });
+      const d = await r.json();
+      if (!r.ok) throw new Error(d.error || "更新失败");
+      $("#ytdlpVer").textContent = "下载器 yt-dlp " + d.version;
+      $("#ytdlpMsg").textContent = d.updated ? "已更新完成" : "已是最新版本";
+    } catch (e) {
+      $("#ytdlpMsg").textContent = e.message || "更新失败";
+    }
+    btn.disabled = false;
+    btn.textContent = "检查更新";
+  };
 
   goBtn.onclick = async () => {
     showError("");
@@ -576,8 +665,16 @@
     } else {
       state.dirHandle = null;
     }
+    const urlMode = state.mode === "auto" && state.source === "url";
     const form = new FormData();
-    form.append("video", state.video);
+    if (urlMode) {
+      form.append("source", "url");
+      form.append("url", state.url);
+      form.append("chrome_cookies", state.chromeCookies ? "1" : "0");
+    } else {
+      form.append("source", "file");
+      form.append("video", state.video);
+    }
     if (state.mode === "srt") form.append("srt", state.srt);
     form.append("mode", state.mode);
     form.append("burn", state.burn ? "1" : "0");
@@ -597,12 +694,12 @@
     result.hidden = true;
     progress.hidden = false;
     setPct(0);
-    stepText.innerHTML = '<span class="spin"></span>正在上传视频...';
+    stepText.innerHTML = '<span class="spin"></span>' + (urlMode ? "正在提交任务..." : "正在上传视频...");
 
     const xhr = new XMLHttpRequest();
     xhr.open("POST", "/api/convert");
     xhr.upload.onprogress = (e) => {
-      if (e.lengthComputable) {
+      if (e.lengthComputable && !urlMode) {
         const pct = Math.round(e.loaded * 100 / e.total);
         setPct(pct);
         stepText.innerHTML = '<span class="spin"></span>正在上传视频... ' + pct + '%';
@@ -705,10 +802,10 @@
   }
 
   $("#again").onclick = () => {
-    state.video = null; state.srt = null; state.jobId = null;
+    state.video = null; state.srt = null; state.jobId = null; state.url = "";
     videoZone.querySelector(".fileinfo").hidden = true;
     srtZone.querySelector(".fileinfo").hidden = true;
-    videoInput.value = ""; srtInput.value = "";
+    videoInput.value = ""; srtInput.value = ""; videoUrl.value = "";
     result.hidden = true;
     progress.hidden = true;
     liveBox.hidden = true;
