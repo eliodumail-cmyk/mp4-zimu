@@ -7,6 +7,7 @@ import json
 import queue
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import threading
@@ -810,14 +811,25 @@ def download(job_id, name):
     return send_file(p, as_attachment=True, download_name=download_name)
 
 
+def _port_open(port):
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.settimeout(1)
+        return s.connect_ex(("127.0.0.1", port)) == 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--port", type=int, default=8765)
     ap.add_argument("--no-browser", action="store_true")
     args = ap.parse_args()
 
-    cleanup_old_jobs()
     url = f"http://127.0.0.1:{args.port}"
+    if _port_open(args.port):
+        print(f"字幕助手已经在运行：{url}")
+        if not args.no_browser:
+            webbrowser.open(url)
+        return
+    cleanup_old_jobs()
     print(f"MP4 中文字幕助手已启动: {url}")
     if not args.no_browser:
         threading.Timer(0.8, lambda: webbrowser.open(url)).start()
