@@ -311,6 +311,65 @@ def ytdlp_download(job_id, url, d, browser_cookies=False, playlist_item=0):
         raise RuntimeError(_ytdlp_hint(detail, "视频下载失败"))
 
 
+def lux_bin():
+    found = shutil.which("lux")
+    if found:
+        return found
+    for candidate in ("/opt/homebrew/bin/lux", "/usr/local/bin/lux"):
+        if Path(candidate).exists():
+            return candidate
+    return None
+
+
+def _lux_hint(detail):
+    low = detail.lower()
+    if "unsupported url" in low or "no extractor" in low or "not supported" in low:
+        return "Lux 不支持这个链接，请换回 yt-dlp 引擎再试"
+    return f"Lux 下载失败：{detail[:300]}"
+
+
+def lux_download(job_id, url, d):
+    exe = lux_bin()
+    if not exe:
+        raise RuntimeError("Lux 引擎未安装：在终端运行 brew install lux 后重试")
+    cmd = [exe, "-o", str(d), "-O", "input", url]
+    proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                            text=True, bufsize=1)
+    last = ""
+    errors = []
+    title = None
+    try:
+        for line in proc.stdout:
+            check_cancel(job_id)
+            line = line.strip()
+            if not line:
+                continue
+            last = line
+            m = re.match(r"Title:\s*(.+?)\s*$", line)
+            if m and not title:
+                title = m.group(1)
+            if "error" in line.lower():
+                errors.append(line)
+            pcts = re.findall(r"([\d.]+)%", line)
+            if pcts:
+                pct = float(pcts[-1])
+                set_job(job_id, progress=2 + 6 * pct / 100,
+                        step=f"下载视频中（Lux）... {pct:.1f}%")
+            elif "Merging video parts" in line:
+                set_job(job_id, progress=8, step="下载完成，合并音视频...")
+    finally:
+        if proc.poll() is None:
+            proc.terminate()
+            try:
+                proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+    if proc.returncode != 0:
+        detail = " ".join(errors[-2:]) or last
+        raise RuntimeError(_lux_hint(detail))
+    return title
+
+
 def process(job):
     jid = job["id"]
     d = job["dir"]
@@ -320,25 +379,36 @@ def process(job):
         set_job(jid, status="running", progress=2, step="准备中...",
                 started_at=started, log=[], asr="")
         if job.get("url"):
-            set_job(jid, progress=2, step="连接视频网站，获取视频信息...")
-            ytdlp_download(jid, job["url"], d,
-                           browser_cookies=bool(job.get("chrome_cookies")),
-                           playlist_item=job.get("playlist_item") or 0)
+            engine = job.get("engine") or "ytdlp"
+            check_cancel(jid)
+            if engine == "lux":
+                set_job(jid, progress=2, step="连接视频网站，使用 Lux 下载...")
+                lux_title = lux_download(jid, job["url"], d)
+            else:
+                set_job(jid, progress=2, step="连接视频网站，获取视频信息...")
+                ytdlp_download(jid, job["url"], d,
+                               browser_cookies=bool(job.get("chrome_cookies")),
+                               playlist_item=job.get("playlist_item") or 0)
+                lux_title = None
             check_cancel(jid)
             mp4 = d / "input.mp4"
             if not mp4.exists():
                 vids = [p for p in d.glob("input.*")
-                        if p.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov")]
+                        if p.suffix.lower() in (".mp4", ".mkv", ".webm", ".mov",
+                                                ".flv", ".ts", ".m4v")]
                 if not vids:
                     raise RuntimeError("下载完成但没有找到视频文件")
-                subprocess.run(
-                    ["ffmpeg", "-y", "-loglevel", "error", "-i", str(vids[0]),
-                     "-c", "copy", "-movflags", "+faststart", str(mp4)],
-                    check=True, timeout=600)
+                try:
+                    subprocess.run(
+                        ["ffmpeg", "-y", "-loglevel", "error", "-i", str(vids[0]),
+                         "-c", "copy", "-movflags", "+faststart", str(mp4)],
+                        check=True, timeout=600)
+                except subprocess.CalledProcessError:
+                    raise RuntimeError("下载的视频格式无法转换为 MP4，请换回 yt-dlp 引擎试试")
                 vids[0].unlink(missing_ok=True)
-            title = "video"
+            title = lux_title or "video"
             try:
-                title = json.loads((d / "input.info.json").read_text()).get("title") or "video"
+                title = json.loads((d / "input.info.json").read_text()).get("title") or title
             except (OSError, ValueError):
                 pass
             job["stem"] = safe_stem(title)
@@ -502,7 +572,11 @@ def index():
 @app.get("/api/meta")
 def meta():
     return jsonify(version=3, translators=["llm", "online", "nmt", "free"],
-                   url_source=True, ytdlp=ytdlp_current_version())
+                   url_source=True, ytdlp=ytdlp_current_version(),
+                   engines=[
+                       {"id": "ytdlp", "name": "yt-dlp", "available": True},
+                       {"id": "lux", "name": "Lux", "available": bool(lux_bin())},
+                   ])
 
 
 @app.get("/api/ytdlp")
@@ -589,6 +663,11 @@ def convert():
             return jsonify(error="目前支持 MP4 / MOV 格式的视频"), 400
 
     chrome_cookies = request.form.get("chrome_cookies") in {"1", "on", "true"}
+    engine = (request.form.get("engine") or "ytdlp").strip()
+    if engine not in {"ytdlp", "lux"}:
+        engine = "ytdlp"
+    if source == "url" and engine == "lux" and not lux_bin():
+        return jsonify(error="Lux 引擎未安装：在终端运行 brew install lux 后重试"), 400
     playlist_item = 0
     if source == "url":
         try:
@@ -650,6 +729,8 @@ def convert():
 
     burn = request.form.get("burn") in {"1", "on", "true"}
     key = f"{vhash}:{mode}:{language}:{model}:{translator}:{int(burn)}"
+    if source == "url":
+        key += f":{engine}"
     if translator == "online":
         key += f":{online_base_url}:{online_model}"
     if mode == "srt":
@@ -686,6 +767,7 @@ def convert():
         "vhash": vhash,
         "key": key,
         "url": url or None,
+        "engine": engine,
         "chrome_cookies": chrome_cookies,
         "playlist_item": playlist_item,
         "stem": stem,

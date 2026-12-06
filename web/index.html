@@ -18,7 +18,7 @@
   header p { margin: 0; color: #6b7280; font-size: 13px; }
   .layout {
     display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, .8fr);
-    gap: 18px; align-items: start;
+    gap: 18px; align-items: stretch;
   }
   .card {
     background: #fff; border-radius: 16px; padding: 20px;
@@ -52,6 +52,13 @@
     font-size: 14px; outline: none;
   }
   #urlZone input[type="text"]:focus { border-color: #2f6bff; }
+  .engine-block { margin-top: 10px; }
+  .engine-block > label { display: block; font-size: 12.5px; color: #5b6270; margin-bottom: 6px; }
+  .engine-seg { margin-bottom: 0; }
+  .engine-seg button { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 8px 12px; }
+  .engine-seg b { font-size: 13.5px; }
+  .engine-seg small { font-size: 11.5px; color: #8b93a3; font-weight: 400; }
+  .engine-seg button.active small { color: #5b6270; }
   .ytdlp-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; flex-wrap: wrap; }
   .mini {
     border: 1px solid #dbe0ea; background: #fff; border-radius: 7px; padding: 4px 10px;
@@ -120,16 +127,37 @@
   .primary:hover:not(:disabled) { background: #2558d6; }
   .primary:disabled { background: #c3cede; cursor: not-allowed; }
   .foot { text-align: center; margin-top: 10px; }
-  .status { position: sticky; top: 24px; min-height: 540px; display: flex; flex-direction: column; }
+  .status { min-height: 540px; display: flex; flex-direction: column; }
   .status-head { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 12px; }
   .status-head h2 { margin: 0; font-size: 15px; }
   .status-eta { margin: 0; }
   .idle {
-    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 8px; padding: 48px 16px; border: 1px dashed #e2e7f0; border-radius: 12px;
-    color: #9aa1ae; font-size: 13px; text-align: center; line-height: 1.7;
+    flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 20px;
+    border: 1px dashed #e2e7f0; border-radius: 12px;
+    background: linear-gradient(180deg, #fbfcff 0%, #f7f9fd 100%);
+    color: #6b7280; font-size: 13px; text-align: left; line-height: 1.6;
   }
-  .idle svg { width: 34px; height: 34px; stroke: #c2c9d6; }
+  .idle-hero { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 16px 8px 4px; }
+  .idle-icon {
+    width: 54px; height: 54px; border-radius: 50%; margin-bottom: 10px;
+    background: linear-gradient(135deg, #e6efff, #f3f7ff);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .idle-icon svg { width: 26px; height: 26px; stroke: #2f6bff; }
+  .idle-hero h3 { margin: 0 0 4px; font-size: 15px; color: #1c1f26; }
+  .idle-hero p { margin: 0; }
+  .idle-steps { display: flex; flex-direction: column; gap: 11px; }
+  .idle-step { display: flex; gap: 10px; align-items: flex-start; }
+  .idle-step .n {
+    flex: none; width: 22px; height: 22px; border-radius: 50%; margin-top: 1px;
+    background: #e8f0ff; color: #2f6bff; font-size: 12px; font-weight: 600;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .idle-step b { font-size: 13px; color: #1c1f26; font-weight: 600; }
+  .idle-step p { margin: 1px 0 0; font-size: 12px; color: #8b93a3; }
+  .idle-tips { margin-top: auto; border-top: 1px dashed #e2e7f0; padding-top: 14px; }
+  .idle-tips h4 { margin: 0 0 8px; font-size: 12px; color: #8b93a3; font-weight: 600; letter-spacing: .3px; }
+  .idle-tips ul { margin: 0; padding-left: 18px; font-size: 12px; color: #8b93a3; display: flex; flex-direction: column; gap: 5px; }
   .pct { font-size: 34px; font-weight: 700; letter-spacing: -1px; margin-bottom: 10px; font-variant-numeric: tabular-nums; }
   .bar { height: 10px; background: #edf0f6; border-radius: 99px; overflow: hidden; }
   .bar i {
@@ -204,7 +232,20 @@
 
       <div id="urlZone" hidden>
         <input type="text" id="videoUrl" placeholder="粘贴视频链接，如 https://www.youtube.com/watch?v=..." autocomplete="off">
-        <p class="hint" style="margin-top:6px;">支持 YouTube、Bilibili 等 yt-dlp 可解析的网站，下载后自动识别和翻译。</p>
+        <div class="engine-block">
+          <label>下载引擎</label>
+          <div class="seg engine-seg" id="engineSeg">
+            <button data-engine="ytdlp" class="active">
+              <b>yt-dlp</b>
+              <small>网站最全 · 多视频可选</small>
+            </button>
+            <button data-engine="lux">
+              <b>Lux</b>
+              <small>国内站点补充 · 免登录</small>
+            </button>
+          </div>
+          <p class="hint" id="engineHint">YouTube、Bilibili 等数千网站；支持 Chrome 登录状态和多视频选择。</p>
+        </div>
         <label class="chrome-cookie">
           <input type="checkbox" id="chromeCookies">
           <span>使用 Chrome 登录状态（YouTube 提示人机验证时勾选；需先在 Chrome 里登录 YouTube）</span>
@@ -341,10 +382,38 @@
       <p id="error" class="error" hidden></p>
 
       <div id="idleHint" class="idle">
-        <svg viewBox="0 0 24 24" fill="none" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>
-        </svg>
-        <span>选择视频和参数后点「开始处理」<br>进度、识别结果和翻译内容会实时显示在这里</span>
+        <div class="idle-hero">
+          <div class="idle-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/>
+              <path d="M19 15l.7 2.1 2.1.7-2.1.7-.7 2.1-.7-2.1-2.1-.7 2.1-.7z"/>
+            </svg>
+          </div>
+          <h3>等待开始</h3>
+          <p>选择视频和参数后点「开始处理」，进度、识别结果和翻译内容会实时显示在这里。</p>
+        </div>
+        <div class="idle-steps">
+          <div class="idle-step">
+            <span class="n">1</span>
+            <div><b>选择视频</b><p>拖入本地文件，或粘贴视频链接</p></div>
+          </div>
+          <div class="idle-step">
+            <span class="n">2</span>
+            <div><b>开始处理</b><p>自动识别语音并翻译成中文字幕</p></div>
+          </div>
+          <div class="idle-step">
+            <span class="n">3</span>
+            <div><b>预览下载</b><p>实时查看识别和翻译，完成后一键下载</p></div>
+          </div>
+        </div>
+        <div class="idle-tips">
+          <h4>小贴士</h4>
+          <ul>
+            <li>播放列表 / 频道链接会弹窗列出视频，选一个再下载。</li>
+            <li>YouTube 提示人机验证时，先在 Chrome 登录并勾选「使用 Chrome 登录状态」。</li>
+            <li>处理结果会自动保存到原视频文件夹（Chrome / Edge）。</li>
+          </ul>
+        </div>
       </div>
 
       <section id="progress" hidden>
@@ -384,10 +453,11 @@
 
 <script>
   const $ = (s) => document.querySelector(s);
-  const state = { mode: "auto", source: "file", url: "", chromeCookies: false, video: null, srt: null, burn: false, translator: "llm", jobId: null, timer: null, startedAt: null, dirHandle: null };
+  const state = { mode: "auto", source: "file", url: "", engine: "ytdlp", chromeCookies: false, video: null, srt: null, burn: false, translator: "llm", jobId: null, timer: null, startedAt: null, dirHandle: null };
 
   const videoZone = $("#videoZone"), srtZone = $("#srtZone"), urlZone = $("#urlZone");
   const videoInput = $("#videoInput"), srtInput = $("#srtInput"), videoUrl = $("#videoUrl"), sourceSeg = $("#sourceSeg");
+  const engineSeg = $("#engineSeg"), engineHint = $("#engineHint");
   const goBtn = $("#go"), progress = $("#progress"), barFill = $("#barFill");
   const stepText = $("#step"), result = $("#result"), fileList = $("#fileList"), errorBox = $("#error");
   const liveBox = $("#live"), liveList = $("#liveList");
@@ -557,6 +627,28 @@
   videoUrl.addEventListener("keydown", (e) => { if (e.key === "Enter" && !goBtn.disabled) goBtn.click(); });
   $("#chromeCookies").onchange = () => { state.chromeCookies = $("#chromeCookies").checked; };
 
+  function updateEngine() {
+    document.querySelectorAll("#engineSeg button").forEach(b =>
+      b.classList.toggle("active", b.dataset.engine === state.engine));
+    const lux = (state.engines || []).find(e => e.id === "lux");
+    const luxMissing = lux && lux.available === false;
+    $("#urlZone .chrome-cookie").hidden = state.engine !== "ytdlp";
+    document.querySelector("#urlZone .ytdlp-row").hidden = state.engine !== "ytdlp";
+    if (state.engine === "lux") {
+      engineHint.textContent = luxMissing
+        ? "Lux 未安装：在终端运行 brew install lux 后刷新页面。"
+        : "适合 yt-dlp 解析不了的国内站点；不读取 Chrome 登录状态，也不支持多视频列表选择。";
+    } else {
+      engineHint.textContent = "YouTube、Bilibili 等数千网站；支持 Chrome 登录状态和多视频选择。";
+    }
+    refreshGo();
+  }
+  document.querySelectorAll("#engineSeg button").forEach(b => b.onclick = () => {
+    if (b.disabled) return;
+    state.engine = b.dataset.engine;
+    updateEngine();
+  });
+
   document.querySelectorAll("#burnSeg button").forEach(b => b.onclick = () => {
     state.burn = b.dataset.burn === "1";
     document.querySelectorAll("#burnSeg button").forEach(x => x.classList.toggle("active", x === b));
@@ -654,6 +746,14 @@
     .then(m => {
       if (m && m.url_source) {
         $("#ytdlpVer").textContent = "下载器 yt-dlp " + (m.ytdlp || "—");
+        state.engines = m.engines || [];
+        const lux = state.engines.find(e => e.id === "lux");
+        if (lux && !lux.available) {
+          const btn = document.querySelector('#engineSeg button[data-engine="lux"]');
+          btn.disabled = true;
+          btn.querySelector("small").textContent = "未安装 · brew install lux";
+        }
+        updateEngine();
       } else {
         const urlBtn = document.querySelector('#sourceSeg button[data-source="url"]');
         urlBtn.disabled = true;
@@ -787,6 +887,10 @@
       submitJob(null, 0);
       return;
     }
+    if (state.engine === "lux") {
+      submitJob(state.url, 0);
+      return;
+    }
     goBtn.disabled = true;
     goBtn.textContent = "解析链接中...";
     let entries;
@@ -834,6 +938,7 @@
       form.append("source", "url");
       form.append("url", jobUrl);
       form.append("chrome_cookies", state.chromeCookies ? "1" : "0");
+      form.append("engine", state.engine);
       if (playlistItem) form.append("playlist_item", String(playlistItem));
     } else {
       form.append("source", "file");
